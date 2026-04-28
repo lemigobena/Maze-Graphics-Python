@@ -43,3 +43,63 @@ class Maze:
         elif direction == Direction.EAST:
             self.east_wall[r][c + 1] = 0
 
+    def generate_dfs(self, challenge_mode=False):
+        self.reset_visited()
+        curr_r = random.randint(0, self.rows - 1)
+        curr_c = random.randint(0, self.cols - 1)
+        self.visited[curr_r][curr_c] = 1
+        stack = [(curr_r, curr_c)]
+        
+        yield ("start", (curr_r, curr_c))
+
+        while stack:
+            curr_r, curr_c = stack[-1]
+            neighbors = self.get_unvisited_neighbors(curr_r, curr_c)
+            
+            if neighbors:
+                next_r, next_c, direction = random.choice(neighbors)
+                self.remove_wall(curr_r, curr_c, direction)
+                self.visited[next_r][next_c] = 1
+                stack.append((next_r, next_c))
+                
+                if challenge_mode and random.random() < 0.05:
+                    rand_dir = random.choice(list(Direction))
+                    self.remove_wall(curr_r, curr_c, rand_dir)
+                
+                yield ("visit", (next_r, next_c), list(stack))
+            else:
+                stack.pop()
+                yield ("backtrack", (curr_r, curr_c), list(stack))
+
+    def generate_bfs(self, challenge_mode=False):
+        self.reset_visited()
+        curr_r = random.randint(0, self.rows - 1)
+        curr_c = random.randint(0, self.cols - 1)
+        self.visited[curr_r][curr_c] = 1
+        queue = [(curr_r, curr_c)]
+        
+        yield ("start", (curr_r, curr_c))
+
+        while queue:
+            curr_r, curr_c = queue[0]
+            neighbors = self.get_unvisited_neighbors(curr_r, curr_c)
+            
+            if neighbors:
+                next_r, next_c, direction = random.choice(neighbors)
+                self.remove_wall(curr_r, curr_c, direction)
+                self.visited[next_r][next_c] = 1
+                queue.append((next_r, next_c))
+                
+                if challenge_mode and random.random() < 0.05:
+                    rand_dir = random.choice(list(Direction))
+                    # Avoid breaking boundaries
+                    if rand_dir == Direction.NORTH and curr_r > 0: self.remove_wall(curr_r, curr_c, rand_dir)
+                    if rand_dir == Direction.SOUTH and curr_r < self.rows - 1: self.remove_wall(curr_r, curr_c, rand_dir)
+                    if rand_dir == Direction.WEST and curr_c > 0: self.remove_wall(curr_r, curr_c, rand_dir)
+                    if rand_dir == Direction.EAST and curr_c < self.cols - 1: self.remove_wall(curr_r, curr_c, rand_dir)
+
+                yield ("visit", (next_r, next_c), list(queue))
+            else:
+                queue.pop(0)
+                yield ("backtrack", (curr_r, curr_c), list(queue))
+
