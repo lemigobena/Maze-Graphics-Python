@@ -179,3 +179,93 @@ class MazeApp:
         self.virtual_screen.blit(st_surf, st_surf.get_rect(center=st_rect.center))
 
         # Stack visualization removed
+
+        # Draw base UI elements
+        for el in self.elements:
+            if isinstance(el, Button):
+                bg = COLOR_PRIMARY if el.style=="primary" else (COLOR_SECONDARY if el.style=="secondary" else (COLOR_SURFACE_HOVER if el.style=="surface_hover" else COLOR_SURFACE))
+                if el.hovered and el.enabled: bg = COLOR_PRIMARY_HOVER if el.style=="primary" else (COLOR_SECONDARY_HOVER if el.style=="secondary" else (COLOR_SURFACE_HOVER if el.style=="surface_hover" else COLOR_SURFACE_HOVER))
+                if not el.enabled: bg = (bg[0]//3, bg[1]//3, bg[2]//3)
+                pygame.draw.rect(self.virtual_screen, bg, el.rect, border_radius=8)
+                l_surf = self.font_ui.render(el.label, True, COLOR_TEXT)
+                self.virtual_screen.blit(l_surf, l_surf.get_rect(center=el.rect.center))
+            elif isinstance(el, Checkbox):
+                pygame.draw.rect(self.virtual_screen, COLOR_BG, el.rect, border_radius=4)
+                if el.checked: pygame.draw.rect(self.virtual_screen, COLOR_PRIMARY, el.rect.inflate(-8, -8), border_radius=2)
+                self.virtual_screen.blit(self.font_ui.render(el.label, True, COLOR_TEXT_MUTED), (el.rect.right+10, el.rect.y+2))
+            elif isinstance(el, InputNumber):
+                pygame.draw.rect(self.virtual_screen, COLOR_BG, el.rect, border_radius=6)
+                s = self.font_ui.render(str(el.val), True, COLOR_TEXT); self.virtual_screen.blit(s, s.get_rect(center=el.rect.center))
+            elif isinstance(el, Slider):
+                self.virtual_screen.blit(self.font_label.render(f"{el.label} (ms): {int(el.curr_val)}", True, COLOR_TEXT_MUTED), (el.rect.x, el.rect.y-25))
+                pygame.draw.rect(self.virtual_screen, COLOR_BORDER, el.rect, border_radius=4)
+                hx = el.rect.x + (el.curr_val - el.min_val) / max(1, el.max_val-el.min_val) * el.rect.w
+                pygame.draw.circle(self.virtual_screen, COLOR_PRIMARY, (int(hx), el.rect.centery), 10)
+            elif isinstance(el, Dropdown):
+                pygame.draw.rect(self.virtual_screen, COLOR_SURFACE_HOVER if el.hovered else COLOR_SURFACE, el.rect, border_radius=8)
+                pygame.draw.rect(self.virtual_screen, COLOR_BORDER, el.rect, 1, border_radius=8)
+                t = self.font_ui.render(el.options[el.curr_idx], True, COLOR_TEXT)
+                self.virtual_screen.blit(t, t.get_rect(center=el.rect.center))
+                pygame.draw.polygon(self.virtual_screen, COLOR_TEXT_MUTED, [(el.rect.right-20, el.rect.centery-3), (el.rect.right-10, el.rect.centery-3), (el.rect.right-15, el.rect.centery+3)])
+
+        # Draw expanded parts of dropdowns LAST
+        for el in self.elements:
+            if isinstance(el, Dropdown) and el.expanded:
+                for i, opt in enumerate(el.options):
+                    opt_rect = pygame.Rect(el.rect.x, el.rect.bottom + i * 35, el.rect.w, 35)
+                    m_pos_adj = (pygame.mouse.get_pos()[0]-max(0,(self.win_w-VIRTUAL_WIDTH)//2), pygame.mouse.get_pos()[1]-self.scroll_y)
+                    pygame.draw.rect(self.virtual_screen, COLOR_SURFACE_HOVER if opt_rect.collidepoint(m_pos_adj) else COLOR_SURFACE, opt_rect)
+                    pygame.draw.rect(self.virtual_screen, COLOR_BORDER, opt_rect, 1)
+                    ot = self.font_ui.render(opt, True, COLOR_TEXT)
+                    self.virtual_screen.blit(ot, ot.get_rect(center=opt_rect.center))
+
+    def draw_maze(self):
+        if not ("Generating" in self.status_text):
+            for r in range(self.maze.rows):
+                for c in range(self.maze.cols):
+                    val = self.maze.visited[r][c]
+                    if val > 0:
+                        cx, cy = int(self.x_offset + c * self.cell_size + self.cell_size/2), int(self.y_offset + r * self.cell_size + self.cell_size/2)
+                        pygame.draw.circle(self.virtual_screen, COLOR_PATH if val == 1 else COLOR_DEADEND, (cx, cy), int(self.cell_size * 0.35))
+        for r in range(self.maze.rows + 1):
+            for c in range(self.maze.cols):
+                if self.maze.north_wall[r][c] == 1:
+                    pygame.draw.line(self.virtual_screen, COLOR_WALL, (self.x_offset + c * self.cell_size, self.y_offset + r * self.cell_size), (self.x_offset + (c + 1) * self.cell_size, self.y_offset + r * self.cell_size), 2)
+        for r in range(self.maze.rows):
+            for c in range(self.maze.cols + 1):
+                if self.maze.east_wall[r][c] == 1:
+                    pygame.draw.line(self.virtual_screen, COLOR_WALL, (self.x_offset + c * self.cell_size, self.y_offset + r * self.cell_size), (self.x_offset + c * self.cell_size, self.y_offset + (r + 1) * self.cell_size), 2)
+        if self.maze.start_cell: self.draw_emoji(self.maze.start_cell[0], self.maze.start_cell[1], "🐁")
+        if self.maze.end_cell: self.draw_emoji(self.maze.end_cell[0], self.maze.end_cell[1], "🧀")
+
+    def draw_emoji(self, r, c, emoji):
+        cx, cy = int(self.x_offset + c * self.cell_size + self.cell_size / 2), int(self.y_offset + r * self.cell_size + self.cell_size / 2)
+        s = self.font_emoji.render(emoji, True, COLOR_TEXT)
+        sz = int(self.cell_size * 0.7)
+        if sz > 0: s = pygame.transform.scale(s, (sz, sz))
+        self.virtual_screen.blit(s, s.get_rect(center=(cx, cy)))
+
+    def draw_algo_state(self):
+        if not self.algo_state: return
+        tag, path = self.algo_state[0], (self.algo_state[2] if self.algo_state[0] in ["visit", "backtrack"] else (self.algo_state[1] if self.algo_state[0] == "step" else []))
+        for r, c in path:
+            cx, cy = int(self.x_offset + c * self.cell_size + self.cell_size / 2), int(self.y_offset + r * self.cell_size + self.cell_size / 2)
+            pygame.draw.circle(self.virtual_screen, COLOR_PATH, (cx, cy), int(self.cell_size * 0.25))
+        if path:
+            r, c = path[-1]
+            cx, cy = int(self.x_offset + c * self.cell_size + self.cell_size / 2), int(self.y_offset + r * self.cell_size + self.cell_size / 2)
+            pygame.draw.circle(self.virtual_screen, COLOR_GEN_DOT if "Generating" in self.status_text else COLOR_TEXT, (cx, cy), int(self.cell_size * 0.4), 3)
+
+    def handle_event(self, event):
+        win_off_x = max(0, (self.win_w - VIRTUAL_WIDTH) // 2)
+        pos = list(pygame.mouse.get_pos())
+        pos[0] -= win_off_x; pos[1] -= self.scroll_y
+        for el in self.elements: el.hovered = el.rect.collidepoint(pos)
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            clicked_any = False
+            for el in self.elements:
+                if isinstance(el, Dropdown) and el.expanded:
+                    for i in range(len(el.options)):
+                        opt_rect = pygame.Rect(el.rect.x, el.rect.bottom + i * 35, el.rect.w, 35)
+                        if opt_rect.collidepoint(pos):
+                            el.curr_idx = i; el.expanded = False; clicked_any = True
