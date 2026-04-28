@@ -53,6 +53,3 @@ python3 maze_app.py
 
 ## Challenge Mode
 In the "Challenge Mode", the generator occasionally removes an extra wall (approx. 5% of the time). This creates cycles in the graph, making the maze no longer a simple tree. This is designed to test the robustness of the solvers, as cycles can trap the wall-follower algorithm in a loop if the start/end points are in the interior.
-
----
-*Developed as part of CG_ Assignment 1 - Building and Running Mazes.*
